@@ -243,5 +243,5 @@ def test_render_highlighted_entities_escapes_html_safely():
     assert "<script>" not in rendered
     assert "&lt;script&gt;" in rendered
     assert "Hilton Hanoi" in rendered
-    assert "ORG" in rendered
+    assert "Tổ chức" in rendered
 

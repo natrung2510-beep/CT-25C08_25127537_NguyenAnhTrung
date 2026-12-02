@@ -1,4 +1,4 @@
-"""MyTravelHelper — Bilingual Travel Text Intelligence with Local Hugging Face & Streamlit."""
+"""MyTravelHelper — Trợ lý phân tích văn bản du lịch thông minh."""
 
 import html
 from typing import Any
@@ -20,7 +20,7 @@ from modules.nlp_pipeline import (
 )
 
 st.set_page_config(
-    page_title="MyTravelHelper — Travel NLP Assistant",
+    page_title="MyTravelHelper — Trợ lý Du lịch",
     page_icon="🧭",
     layout="wide",
     initial_sidebar_state="expanded",
@@ -28,15 +28,11 @@ st.set_page_config(
 
 CUSTOM_CSS = """
 <style>
-@import url('https://fonts.googleapis.com/css2?family=JetBrains+Mono:wght@400;600&family=Plus+Jakarta+Sans:wght@400;500;600;700&display=swap');
+@import url('https://fonts.googleapis.com/css2?family=Plus+Jakarta+Sans:wght@400;500;600;700&display=swap');
 
 html, body, [class*="css"] {
     font-family: 'Plus Jakarta Sans', -apple-system, BlinkMacSystemFont, sans-serif;
     color: #16202A;
-}
-
-code, pre, .mono-tag {
-    font-family: 'JetBrains Mono', monospace;
 }
 
 .hero-banner {
@@ -111,9 +107,8 @@ code, pre, .mono-tag {
 }
 
 .entity-tag {
-    font-family: 'JetBrains Mono', monospace;
     font-size: 0.72rem;
-    padding: 0.05rem 0.32rem;
+    padding: 0.05rem 0.36rem;
     border-radius: 4px;
     background: rgba(22, 32, 42, 0.10);
 }
@@ -127,6 +122,45 @@ SENTIMENT_CLASS = {
     "Not mentioned": "badge-muted",
 }
 
+SENTIMENT_VI = {
+    "Positive": "Tích cực",
+    "Neutral": "Trung tính",
+    "Negative": "Tiêu cực",
+    "Not mentioned": "Chưa đề cập",
+}
+
+ASPECT_VI = {
+    "price": "Giá cả",
+    "service": "Dịch vụ",
+    "rooms": "Phòng ốc",
+    "food": "Ẩm thực",
+}
+
+TOPIC_VI = {
+    "Accommodation & Rooms": "Lưu trú & Phòng ốc",
+    "Food & Dining": "Ẩm thực & Nhà hàng",
+    "Pricing & Value": "Giá cả & Chi phí",
+    "Customer Service": "Chất lượng phục vụ",
+    "Transportation & Location": "Di chuyển & Vị trí",
+    "Attractions & Activities": "Tham quan & Trải nghiệm",
+}
+
+INTENT_VI = {
+    "Book Hotel or Room": "Đặt phòng hoặc lưu trú",
+    "Ask Price or Budget": "Hỏi giá cả hoặc ngân sách",
+    "Find Restaurant or Food": "Tìm quán ăn hoặc ẩm thực",
+    "Plan Itinerary or Sightseeing": "Lên lịch trình hoặc tham quan",
+    "Ask Transportation or Directions": "Hỏi đường đi hoặc phương tiện",
+    "Complaint or Customer Support": "Phản ánh hoặc cần hỗ trợ",
+}
+
+ENTITY_VI = {
+    "LOC": "Địa điểm",
+    "ORG": "Tổ chức",
+    "PER": "Tên người",
+    "DATE": "Thời gian",
+}
+
 ENTITY_COLORS = {
     "LOC": ("#CCFBF1", "#0F766E"),
     "ORG": ("#FFEDD5", "#C2410C"),
@@ -134,21 +168,33 @@ ENTITY_COLORS = {
     "DATE": ("#FEF3C7", "#B45309"),
 }
 
+REVIEW_PRESET_LABELS = {
+    "Tiếng Việt — Tích cực & góp ý giá": "Mẫu đánh giá tích cực",
+    "Tiếng Việt — Phàn nàn dịch vụ": "Mẫu đánh giá chưa hài lòng",
+    "English — Mixed Resort Review": "Mẫu đánh giá tiếng Anh",
+}
 
-@st.cache_resource(show_spinner="Đang tải model Zero-Shot (mDeBERTa-v3-base)...")
+REQUEST_PRESET_LABELS = {
+    "Tiếng Việt — Đặt phòng khách sạn": "Mẫu đặt phòng khách sạn",
+    "Tiếng Việt — Lịch trình & Ẩm thực": "Mẫu hỏi lịch trình & ẩm thực",
+    "English — Hotel & Airport Request": "Mẫu yêu cầu tiếng Anh",
+}
+
+
+@st.cache_resource(show_spinner="Đang khởi động hệ thống phân tích...")
 def get_zero_shot_model() -> Any:
     """Cache the multilingual zero-shot classifier across reruns."""
     return load_zero_shot_pipeline(ZERO_SHOT_MODEL_ID)
 
 
-@st.cache_resource(show_spinner="Đang tải model Multilingual NER...")
+@st.cache_resource(show_spinner="Đang chuẩn bị bộ nhận diện thông tin...")
 def get_ner_model() -> Any:
     """Cache the multilingual NER pipeline across reruns."""
     return load_ner_pipeline(NER_MODEL_ID)
 
 
 def render_highlighted_entities(text: str, entities: list[dict[str, Any]]) -> str:
-    """Build safe HTML with inline highlighted entity spans."""
+    """Build safe HTML with inline highlighted entity spans in Vietnamese."""
     if not entities:
         return f'<div class="entity-box">{html.escape(text)}</div>'
 
@@ -162,12 +208,13 @@ def render_highlighted_entities(text: str, entities: list[dict[str, Any]]) -> st
         if start > cursor:
             parts.append(html.escape(text[cursor:start]))
 
-        label = ent["entity_group"]
-        bg_color, fg_color = ENTITY_COLORS.get(label, ("#E2E8F0", "#334155"))
+        raw_label = ent["entity_group"]
+        vi_label = ENTITY_VI.get(raw_label, "Thông tin")
+        bg_color, fg_color = ENTITY_COLORS.get(raw_label, ("#E2E8F0", "#334155"))
         span_text = html.escape(text[start:end])
         parts.append(
             f'<span class="entity-chip" style="background:{bg_color};color:{fg_color};">'
-            f'{span_text}<span class="entity-tag">{html.escape(label)}</span>'
+            f'{span_text}<span class="entity-tag">{html.escape(vi_label)}</span>'
             f"</span>"
         )
         cursor = end
@@ -179,83 +226,78 @@ def render_highlighted_entities(text: str, entities: list[dict[str, Any]]) -> st
 
 
 def render_sidebar() -> None:
-    """Render model inventory and runtime context in the sidebar."""
+    """Render user-friendly guide in the sidebar without technical jargon."""
     with st.sidebar:
-        st.subheader("Cấu hình mô hình (CPU Local)")
-        st.caption(
-            "Ứng dụng sử dụng 2 mô hình công khai từ Hugging Face chạy hoàn toàn "
-            "trên CPU và được cache bằng `@st.cache_resource` để tối ưu RAM (< 2.7 GB)."
-        )
+        st.subheader("Hướng dẫn sử dụng")
         st.markdown(
-            f"""
+            """
             <div class="desk-card">
-                <div style="font-weight:600;margin-bottom:0.25rem;">1. Zero-Shot Classification</div>
-                <div class="mono-tag" style="font-size:0.78rem;color:#0F766E;word-break:break-all;">{ZERO_SHOT_MODEL_ID}</div>
-                <div style="font-size:0.84rem;color:#52606D;margin-top:0.35rem;">
-                    Sentiment tổng quan, Aspect Sentiment, Topic Detection & Intent Classification.
+                <div style="font-weight:600;margin-bottom:0.3rem;">Phân tích đánh giá</div>
+                <div style="font-size:0.86rem;color:#52606D;">
+                    Đánh giá mức độ hài lòng chung, từng khía cạnh dịch vụ và các chủ đề nổi bật trong bài nhận xét.
                 </div>
             </div>
             <div class="desk-card">
-                <div style="font-weight:600;margin-bottom:0.25rem;">2. Multilingual NER</div>
-                <div class="mono-tag" style="font-size:0.78rem;color:#C2410C;word-break:break-all;">{NER_MODEL_ID}</div>
-                <div style="font-size:0.84rem;color:#52606D;margin-top:0.35rem;">
-                    Trích xuất thực thể (Địa điểm, Tổ chức, Tên người, Thời gian).
+                <div style="font-weight:600;margin-bottom:0.3rem;">Phân tích yêu cầu</div>
+                <div style="font-size:0.86rem;color:#52606D;">
+                    Nhận diện nhu cầu chính của du khách và trích xuất các thông tin quan trọng như địa điểm, tổ chức, thời gian.
                 </div>
             </div>
             """,
             unsafe_allow_html=True,
         )
         st.info(
-            "Lần chạy đầu tiên cần vài phút để tải trọng số mô hình vào bộ nhớ đệm; "
-            "các lần truy vấn tiếp theo phản hồi gần như tức thì."
+            "Hỗ trợ nội dung tiếng Việt và tiếng Anh. Lần phân tích đầu tiên có thể mất vài giây để khởi động."
         )
 
 
 def render_review_tab() -> None:
-    """Render Tab 1: Review Analyzer (Overall Sentiment, ABSA, Topics)."""
-    st.subheader("Phân tích đánh giá du lịch (Review Analyzer)")
+    """Render Tab 1: Review Analyzer in natural Vietnamese."""
+    st.subheader("Phân tích đánh giá du lịch")
     st.caption(
-        "Nhập đánh giá khách sạn, nhà hàng hoặc điểm đến (tiếng Việt hoặc tiếng Anh) "
-        "để phân tích sắc thái tổng thể, cảm xúc theo khía cạnh và chủ đề."
+        "Nhập đánh giá khách sạn, nhà hàng hoặc điểm đến để xem sắc thái tổng thể, "
+        "cảm nhận theo từng khía cạnh và các chủ đề được nhắc tới."
     )
 
     if "review_input" not in st.session_state:
         st.session_state["review_input"] = next(iter(SAMPLE_REVIEWS.values()))
 
     preset_cols = st.columns(len(SAMPLE_REVIEWS))
-    for col, (label, sample_text) in zip(preset_cols, SAMPLE_REVIEWS.items()):
+    for col, (raw_key, sample_text) in zip(preset_cols, SAMPLE_REVIEWS.items()):
+        btn_label = REVIEW_PRESET_LABELS.get(raw_key, raw_key)
         with col:
-            if st.button(label, key=f"rev_preset_{label}", width="stretch"):
+            if st.button(btn_label, key=f"rev_preset_{raw_key}", width="stretch"):
                 st.session_state["review_input"] = sample_text
 
     review_text = st.text_area(
-        "Nội dung đánh giá:",
+        "Nội dung đánh giá",
         key="review_input",
         height=135,
         placeholder="Ví dụ: Phòng sạch sẽ, đồ ăn sáng ngon nhưng giá phòng cuối tuần hơi cao...",
     )
 
-    if st.button("Phân tích Review", type="primary", key="run_review_btn"):
+    if st.button("Phân tích đánh giá", type="primary", key="run_review_btn"):
         if not review_text.strip():
             st.warning("Vui lòng nhập nội dung đánh giá trước khi phân tích.")
             return
 
-        with st.spinner("Đang phân tích đánh giá bằng mDeBERTa-v3..."):
+        with st.spinner("Đang phân tích đánh giá..."):
             zsc = get_zero_shot_model()
             result = analyze_review(review_text, zsc)
 
         overall = result["overall_sentiment"]
         badge_cls = SENTIMENT_CLASS.get(overall["label"], "badge-muted")
+        overall_vi = SENTIMENT_VI.get(overall["label"], overall["label"])
 
-        st.markdown("### 1. Sắc thái tổng quan (Overall Sentiment)")
+        st.markdown("### 1. Sắc thái tổng quan")
         ov_col1, ov_col2 = st.columns([1.2, 2])
         with ov_col1:
             st.markdown(
                 f"""
                 <div class="desk-card">
                     <div style="font-size:0.85rem;color:#52606D;margin-bottom:0.4rem;">Kết luận chung</div>
-                    <span class="badge {badge_cls}" style="font-size:1rem;">{overall['label']}</span>
-                    <div class="mono-tag" style="margin-top:0.55rem;font-size:0.88rem;">
+                    <span class="badge {badge_cls}" style="font-size:1rem;">{overall_vi}</span>
+                    <div style="margin-top:0.55rem;font-size:0.88rem;color:#485664;">
                         Độ tin cậy: {overall['score']:.1%}
                     </div>
                 </div>
@@ -265,7 +307,10 @@ def render_review_tab() -> None:
         with ov_col2:
             scores_df = pd.DataFrame(
                 [
-                    {"Sắc thái": lbl, "Xác suất": round(float(sc), 4)}
+                    {
+                        "Sắc thái": SENTIMENT_VI.get(lbl, lbl),
+                        "Xác suất": round(float(sc), 4),
+                    }
                     for lbl, sc in overall["scores"].items()
                 ]
             )
@@ -275,40 +320,45 @@ def render_review_tab() -> None:
                 width="stretch",
                 column_config={
                     "Xác suất": st.column_config.ProgressColumn(
-                        "Độ tin cậy", min_value=0.0, max_value=1.0, format="%.2f"
+                        "Mức độ phù hợp", min_value=0.0, max_value=1.0, format="%.2f"
                     )
                 },
             )
 
-        st.markdown("### 2. Phân tích theo khía cạnh (Aspect-Based Sentiment)")
+        st.markdown("### 2. Đánh giá theo khía cạnh")
         aspect_cols = st.columns(2)
         for idx, asp in enumerate(result["aspects"]):
             with aspect_cols[idx % 2]:
                 asp_cls = SENTIMENT_CLASS.get(asp["sentiment"], "badge-muted")
+                asp_name = ASPECT_VI.get(asp["aspect"], asp["display_name"])
+                asp_sent_vi = SENTIMENT_VI.get(asp["sentiment"], asp["sentiment"])
                 detail = (
-                    f"Cảm xúc: {asp['sentiment_score']:.1%} · Độ liên quan: {asp['mention_score']:.1%}"
+                    f"Độ tin cậy: {asp['sentiment_score']:.1%}"
                     if asp["mentioned"]
-                    else f"Không được đề cập rõ trong review (mức liên quan: {asp['mention_score']:.1%})"
+                    else "Nội dung đánh giá chưa đề cập rõ khía cạnh này"
                 )
                 st.markdown(
                     f"""
                     <div class="desk-card">
-                        <div class="aspect-title">{asp['display_name']}</div>
-                        <span class="badge {asp_cls}">{asp['sentiment']}</span>
+                        <div class="aspect-title">{asp_name}</div>
+                        <span class="badge {asp_cls}">{asp_sent_vi}</span>
                         <div style="font-size:0.82rem;color:#52606D;margin-top:0.45rem;">{detail}</div>
                     </div>
                     """,
                     unsafe_allow_html=True,
                 )
 
-        st.markdown("### 3. Chủ đề được đề cập (Topic Detection)")
+        st.markdown("### 3. Chủ đề nổi bật")
         topics = result["topics"]
         if not topics:
-            st.info("Chưa phát hiện chủ đề nào vượt ngưỡng tin cậy mặc định (0.35).")
+            st.info("Chưa phát hiện chủ đề nổi bật rõ rệt trong đoạn văn bản này.")
         else:
             topic_df = pd.DataFrame(
                 [
-                    {"Chủ đề": t["topic"], "Độ phù hợp": round(float(t["score"]), 4)}
+                    {
+                        "Chủ đề": TOPIC_VI.get(t["topic"], t["topic"]),
+                        "Độ phù hợp": round(float(t["score"]), 4),
+                    }
                     for t in topics
                 ]
             )
@@ -318,56 +368,58 @@ def render_review_tab() -> None:
                 width="stretch",
                 column_config={
                     "Độ phù hợp": st.column_config.ProgressColumn(
-                        "Độ phù hợp", min_value=0.0, max_value=1.0, format="%.2f"
+                        "Mức độ phù hợp", min_value=0.0, max_value=1.0, format="%.2f"
                     )
                 },
             )
 
 
 def render_request_tab() -> None:
-    """Render Tab 2: Request Assistant (Intent Classification & NER)."""
-    st.subheader("Phân tích yêu cầu du lịch (Request Assistant)")
+    """Render Tab 2: Request Assistant in natural Vietnamese."""
+    st.subheader("Phân tích yêu cầu du lịch")
     st.caption(
-        "Nhập câu hỏi hoặc yêu cầu đặt dịch vụ (tiếng Việt hoặc tiếng Anh) "
-        "để phân loại ý định (Intent) và trích xuất thực thể (NER)."
+        "Nhập câu hỏi hoặc nhu cầu đặt dịch vụ để nhận diện ý định chính "
+        "và các thông tin quan trọng có trong câu."
     )
 
     if "request_input" not in st.session_state:
         st.session_state["request_input"] = next(iter(SAMPLE_REQUESTS.values()))
 
     preset_cols = st.columns(len(SAMPLE_REQUESTS))
-    for col, (label, sample_text) in zip(preset_cols, SAMPLE_REQUESTS.items()):
+    for col, (raw_key, sample_text) in zip(preset_cols, SAMPLE_REQUESTS.items()):
+        btn_label = REQUEST_PRESET_LABELS.get(raw_key, raw_key)
         with col:
-            if st.button(label, key=f"req_preset_{label}", width="stretch"):
+            if st.button(btn_label, key=f"req_preset_{raw_key}", width="stretch"):
                 st.session_state["request_input"] = sample_text
 
     request_text = st.text_area(
-        "Nội dung yêu cầu của người dùng:",
+        "Nội dung yêu cầu",
         key="request_input",
         height=120,
         placeholder="Ví dụ: Tìm khách sạn gần biển Mỹ Khê ở Đà Nẵng cho 2 người...",
     )
 
-    if st.button("Phân tích Yêu cầu", type="primary", key="run_request_btn"):
+    if st.button("Phân tích yêu cầu", type="primary", key="run_request_btn"):
         if not request_text.strip():
             st.warning("Vui lòng nhập yêu cầu trước khi phân tích.")
             return
 
-        with st.spinner("Đang phân loại ý định và trích xuất thực thể..."):
+        with st.spinner("Đang phân tích yêu cầu..."):
             zsc = get_zero_shot_model()
             ner = get_ner_model()
             result = analyze_request(request_text, zsc, ner)
 
         intent = result["intent"]
-        st.markdown("### 1. Phân loại ý định (Intent Classification)")
+        intent_vi = INTENT_VI.get(intent["label"], intent["label"])
+        st.markdown("### 1. Ý định chính của yêu cầu")
         in_col1, in_col2 = st.columns([1.2, 2])
         with in_col1:
             st.markdown(
                 f"""
                 <div class="desk-card">
-                    <div style="font-size:0.85rem;color:#52606D;margin-bottom:0.35rem;">Ý định chính</div>
-                    <div style="font-size:1.15rem;font-weight:700;color:#0F766E;">{intent['label']}</div>
-                    <div class="mono-tag" style="margin-top:0.5rem;font-size:0.88rem;">
+                    <div style="font-size:0.85rem;color:#52606D;margin-bottom:0.35rem;">Nhu cầu dự đoán</div>
+                    <div style="font-size:1.15rem;font-weight:700;color:#0F766E;">{intent_vi}</div>
+                    <div style="margin-top:0.5rem;font-size:0.88rem;color:#485664;">
                         Độ tin cậy: {intent['score']:.1%}
                     </div>
                 </div>
@@ -377,7 +429,10 @@ def render_request_tab() -> None:
         with in_col2:
             intent_df = pd.DataFrame(
                 [
-                    {"Ý định": item["intent"], "Xác suất": round(float(item["score"]), 4)}
+                    {
+                        "Nhu cầu": INTENT_VI.get(item["intent"], item["intent"]),
+                        "Xác suất": round(float(item["score"]), 4),
+                    }
                     for item in intent["ranked"]
                 ]
             )
@@ -387,29 +442,26 @@ def render_request_tab() -> None:
                 width="stretch",
                 column_config={
                     "Xác suất": st.column_config.ProgressColumn(
-                        "Độ tin cậy", min_value=0.0, max_value=1.0, format="%.2f"
+                        "Mức độ phù hợp", min_value=0.0, max_value=1.0, format="%.2f"
                     )
                 },
             )
 
-        st.markdown("### 2. Trích xuất thực thể (Named Entity Recognition)")
+        st.markdown("### 2. Thông tin quan trọng được nhận diện")
         entities = result["entities"]
         st.markdown(
             render_highlighted_entities(result["text"], entities),
             unsafe_allow_html=True,
         )
         if not entities:
-            st.info(
-                "Mô hình NER không ghi nhận thực thể tên riêng chuẩn (LOC/ORG/PER/DATE) trong câu này."
-            )
+            st.info("Chưa ghi nhận tên địa điểm, tổ chức hoặc tên riêng nổi bật trong câu này.")
         else:
             ent_df = pd.DataFrame(
                 [
                     {
-                        "Thực thể": e["word"],
-                        "Loại nhãn": e["entity_group"],
+                        "Thông tin": e["word"],
+                        "Phân loại": ENTITY_VI.get(e["entity_group"], "Thông tin"),
                         "Độ tin cậy": round(float(e["score"]), 4),
-                        "Vị trí": f"{e['start']}..{e['end']}",
                     }
                     for e in entities
                 ]
@@ -424,8 +476,7 @@ def main() -> None:
         <div class="hero-banner">
             <h1 class="hero-title">MyTravelHelper</h1>
             <p class="hero-subtitle">
-                Trợ lý phân tích văn bản du lịch song ngữ Việt – Anh vận hành hoàn toàn cục bộ
-                bằng Hugging Face Transformers trên CPU và giao diện Streamlit.
+                Trợ lý phân tích đánh giá và yêu cầu du lịch thông minh, hỗ trợ tiếng Việt và tiếng Anh.
             </p>
         </div>
         """,
@@ -434,7 +485,7 @@ def main() -> None:
     render_sidebar()
 
     tab_review, tab_request = st.tabs(
-        ["Phân tích Review", "Phân tích Yêu cầu"]
+        ["Phân tích đánh giá", "Phân tích yêu cầu"]
     )
     with tab_review:
         render_review_tab()
