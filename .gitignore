@@ -1,0 +1,23 @@
+# Python virtual environments
+.venv/
+venv/
+env/
+
+# Byte-compiled / caches
+__pycache__/
+*.py[cod]
+*$py.class
+.pytest_cache/
+
+# Jupyter Notebook checkpoints
+.ipynb_checkpoints/
+
+# Hugging Face local caches (do not commit downloaded model weights)
+.cache/
+.huggingface/
+huggingface_cache/
+
+# Temp & OS files
+.DS_Store
+Thumbs.db
+tmp/
