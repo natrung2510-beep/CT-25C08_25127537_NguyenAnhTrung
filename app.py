@@ -247,7 +247,7 @@ def render_sidebar() -> None:
             unsafe_allow_html=True,
         )
         st.info(
-            "Hỗ trợ nội dung tiếng Việt và tiếng Anh. Lần phân tích đầu tiên có thể mất vài giây để khởi động."
+            "Hỗ trợ nội dung tiếng Việt và tiếng Anh."
         )
 
 
